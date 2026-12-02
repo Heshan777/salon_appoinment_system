@@ -551,7 +551,7 @@ function App() {
 
           <div className="auth-simple-card">
             <AuthCard
-              initialTab="register"
+              initialTab="login"
               onAuthSuccess={handleAuthSuccess}
               isModal={false}
             />
@@ -2239,7 +2239,7 @@ function NotificationDrawer({ isOpen, onClose, logs, onRefresh }) {
 }
 
 // SCENARIO 04: Professional, Clean Authentication Card & Modal
-function AuthCard({ initialTab = 'register', onClose, onAuthSuccess, isModal = false }) {
+function AuthCard({ initialTab = 'login', onClose, onAuthSuccess, isModal = false }) {
   const [tab, setTab] = useState(initialTab);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -2351,24 +2351,24 @@ function AuthCard({ initialTab = 'register', onClose, onAuthSuccess, isModal = f
         <p style={{ color: '#6d6878', fontSize: '13px', margin: 0, lineHeight: 1.5, maxWidth: '420px', marginLeft: 'auto', marginRight: 'auto' }}>
           {tab === 'register'
             ? 'Register your profile to browse treatments, schedule appointments, or manage salon operations.'
-            : 'Enter your credentials below or select an authorized actor preset to sign in.'}
+            : 'Enter your credentials below to sign in to your GlowSync workspace.'}
         </p>
       </div>
 
       <div className="auth-segmented-tabs">
         <button
           type="button"
-          className={`auth-segmented-tab ${tab === 'register' ? 'active' : ''}`}
-          onClick={() => switchTab('register')}
-        >
-          Create Account
-        </button>
-        <button
-          type="button"
           className={`auth-segmented-tab ${tab === 'login' ? 'active' : ''}`}
           onClick={() => switchTab('login')}
         >
           Sign In
+        </button>
+        <button
+          type="button"
+          className={`auth-segmented-tab ${tab === 'register' ? 'active' : ''}`}
+          onClick={() => switchTab('register')}
+        >
+          Create Account
         </button>
       </div>
 
