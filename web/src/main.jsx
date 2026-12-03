@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   ArrowUpRight, Bell, CalendarDays, CheckCircle2, ChevronDown, Clock3,
@@ -1667,8 +1667,73 @@ function EmptyState() {
   );
 }
 
+function ModalDialog({ children, onClose, labelledBy, maxWidth = '560px', className = '' }) {
+  const dialogRef = useRef(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (!dialog.open) {
+      dialog.showModal();
+    }
+
+    let pressedOutside = false;
+    const isOutside = (e) => {
+      const r = dialog.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    const handlePointerDown = (e) => {
+      pressedOutside = isOutside(e);
+    };
+    const handlePointerUp = (e) => {
+      if (pressedOutside && isOutside(e)) {
+        dialog.close();
+      }
+      pressedOutside = false;
+    };
+
+    const needsLightDismissPolyfill = !('closedBy' in HTMLDialogElement.prototype);
+    if (needsLightDismissPolyfill) {
+      dialog.addEventListener('pointerdown', handlePointerDown);
+      dialog.addEventListener('pointerup', handlePointerUp);
+    }
+
+    return () => {
+      if (needsLightDismissPolyfill) {
+        dialog.removeEventListener('pointerdown', handlePointerDown);
+        dialog.removeEventListener('pointerup', handlePointerUp);
+      }
+      if (dialog.open) {
+        dialog.close();
+      }
+    };
+  }, []);
+
+  const handleClose = () => {
+    const dialog = dialogRef.current;
+    if (dialog) {
+      dialog.returnValue = '';
+    }
+    onClose?.();
+  };
+
+  return (
+    <dialog
+      ref={dialogRef}
+      closedby="any"
+      aria-labelledby={labelledBy}
+      className={`modal ${className}`.trim()}
+      style={{ '--modal-max-width': maxWidth }}
+      onClose={handleClose}
+    >
+      {children}
+    </dialog>
+  );
+}
+
 // SCENARIO 05: Service Completion, Consumables Tracking & Checkout Modal
 function CompleteWithConsumablesModal({ appointment, inventory, onClose, onCompleted }) {
+  const headingId = useId();
   const [selectedSupplies, setSelectedSupplies] = useState([
     { itemId: 'inv_1', name: 'Botanical Hair Toner', amountUsed: 50, unit: 'ml' }
   ]);
@@ -1740,86 +1805,91 @@ function CompleteWithConsumablesModal({ appointment, inventory, onClose, onCompl
   };
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <form className="modal" onSubmit={handleFinish} style={{ maxWidth: '520px' }}>
+    <ModalDialog onClose={onClose} labelledBy={headingId} maxWidth="520px">
+      <form className="modal-form" onSubmit={handleFinish}>
         <div className="modal-heading">
           <div>
             <p className="eyebrow">Scenario 05 • Consumables & Checkout</p>
-            <h2>Complete Treatment</h2>
+            <h1 id={headingId}>Complete Treatment</h1>
           </div>
-          <button type="button" className="close-button" onClick={onClose}><X size={18} /></button>
+          <button type="button" className="close-button" aria-label="Close dialog" onClick={onClose}><X size={18} /></button>
         </div>
 
-        <div style={{ background: '#f8f7f5', padding: '12px 16px', borderRadius: '10px', marginBottom: '14px', fontSize: '12px', display: 'flex', justifyContent: 'space-between' }}>
-          <div>
-            <b>{appointment.customerName}</b>
-            <div style={{ color: '#666', marginTop: '2px' }}>{appointment.serviceName} with <b>{appointment.staffName}</b></div>
-          </div>
-          <div style={{ textAlign: 'right' }}>
-            <span style={{ fontSize: '10px', color: '#888' }}>Total Fee</span>
-            <div style={{ fontSize: '15px', fontWeight: 700, color: '#25232b' }}>${appointment.totalPrice}</div>
-          </div>
-        </div>
-
-        <div style={{ marginBottom: '12px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-            <label style={{ margin: 0, fontWeight: 600, fontSize: '12px' }}>Log Supplies / Consumables Used:</label>
-            <select
-              style={{ fontSize: '11px', padding: '3px 8px', borderRadius: '6px' }}
-              onChange={(e) => { if (e.target.value) { addSupply(e.target.value); e.target.value = ''; } }}
-            >
-              <option value="">+ Add Product from Stock</option>
-              {inventory.map(inv => (
-                <option key={inv.id} value={inv.id}>{inv.name} ({inv.quantity} {inv.unit} left)</option>
-              ))}
-            </select>
-          </div>
-
-          {selectedSupplies.map((sup, idx) => (
-            <div key={idx} className="consumable-chip">
-              <span style={{ fontWeight: 500 }}>{sup.name}</span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <input
-                  type="number"
-                  min="1"
-                  value={sup.amountUsed}
-                  onChange={(e) => updateAmount(idx, e.target.value)}
-                  style={{ width: '65px', padding: '4px', fontSize: '11px', textAlign: 'center', border: '1px solid #ccc', borderRadius: '4px' }}
-                />
-                <span style={{ color: '#777', fontSize: '11px' }}>{sup.unit}</span>
-                <button
-                  type="button"
-                  style={{ background: 'none', border: 0, color: '#c44242', cursor: 'pointer', padding: '2px 5px' }}
-                  onClick={() => removeSupply(idx)}
-                >
-                  ✕
-                </button>
-              </div>
+        <div className="modal-body">
+          <div style={{ background: '#f8f7f5', padding: '12px 16px', borderRadius: '10px', marginBottom: '14px', fontSize: '12px', display: 'flex', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+            <div>
+              <b>{appointment.customerName}</b>
+              <div style={{ color: '#666', marginTop: '2px' }}>{appointment.serviceName} with <b>{appointment.staffName}</b></div>
             </div>
-          ))}
+            <div style={{ textAlign: 'right' }}>
+              <span style={{ fontSize: '10px', color: '#888' }}>Total Fee</span>
+              <div style={{ fontSize: '15px', fontWeight: 700, color: '#25232b' }}>${appointment.totalPrice}</div>
+            </div>
+          </div>
+
+          <div style={{ marginBottom: '12px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
+              <label style={{ margin: 0, fontWeight: 600, fontSize: '12px' }}>Log Supplies / Consumables Used:</label>
+              <select
+                style={{ fontSize: '11px', padding: '5px 8px', borderRadius: '6px', width: 'auto', marginTop: 0 }}
+                onChange={(e) => { if (e.target.value) { addSupply(e.target.value); e.target.value = ''; } }}
+              >
+                <option value="">+ Add Product from Stock</option>
+                {inventory.map(inv => (
+                  <option key={inv.id} value={inv.id}>{inv.name} ({inv.quantity} {inv.unit} left)</option>
+                ))}
+              </select>
+            </div>
+
+            {selectedSupplies.map((sup, idx) => (
+              <div key={idx} className="consumable-chip">
+                <span style={{ fontWeight: 500 }}>{sup.name}</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <input
+                    type="number"
+                    min="1"
+                    value={sup.amountUsed}
+                    onChange={(e) => updateAmount(idx, e.target.value)}
+                    style={{ width: '65px', padding: '4px', fontSize: '11px', textAlign: 'center', border: '1px solid #ccc', borderRadius: '4px', marginTop: 0 }}
+                  />
+                  <span style={{ color: '#777', fontSize: '11px' }}>{sup.unit}</span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${sup.name}`}
+                    style={{ background: 'none', border: 0, color: '#c44242', cursor: 'pointer', padding: '2px 5px' }}
+                    onClick={() => removeSupply(idx)}
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <label>
+            Treatment Notes & Formulas (Optional)
+            <input
+              autoFocus
+              placeholder="e.g. 60ml Toner 9V + 10ml clear gloss, customer loved result"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
+          </label>
         </div>
 
-        <label>
-          Treatment Notes & Formulas (Optional)
-          <input
-            placeholder="e.g. 60ml Toner 9V + 10ml clear gloss, customer loved result"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-        </label>
-
-        <div className="modal-actions" style={{ marginTop: '18px' }}>
+        <div className="modal-actions">
           <button type="button" className="secondary-button" onClick={onClose}>Cancel</button>
           <button type="submit" className="primary-button" disabled={saving}>
             {saving ? 'Deducting Stock & Closing...' : 'Deduct Stock & Close Visit'}
           </button>
         </div>
       </form>
-    </div>
+    </ModalDialog>
   );
 }
 
 function BookingModal({ services, staff, preselectedService, preselectedStaff, currentUser, onClose, onSaved }) {
+  const headingId = useId();
   const [form, setForm] = useState({
     customerName: currentUser?.fullName || '',
     customerEmail: currentUser?.email || '',
@@ -1916,79 +1986,82 @@ function BookingModal({ services, staff, preselectedService, preselectedStaff, c
   };
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <form className="modal" onSubmit={submit}>
+    <ModalDialog onClose={onClose} labelledBy={headingId} maxWidth="560px">
+      <form className="modal-form" onSubmit={submit}>
         <div className="modal-heading">
           <div>
             <p className="eyebrow">Schedule Treatment</p>
-            <h2>New Appointment</h2>
+            <h1 id={headingId}>New Appointment</h1>
           </div>
-          <button type="button" className="close-button" onClick={onClose}><X size={18} /></button>
+          <button type="button" className="close-button" aria-label="Close dialog" onClick={onClose}><X size={18} /></button>
         </div>
 
-        <label>
-          Client Full Name
-          <input required value={form.customerName} onChange={e => update('customerName', e.target.value)} placeholder="e.g. Olivia Martin" />
-        </label>
-
-        <div className="form-row">
+        <div className="modal-body">
           <label>
-            Email Address
-            <input type="email" required value={form.customerEmail} onChange={e => update('customerEmail', e.target.value)} placeholder="olivia@example.com" />
+            Client Full Name
+            <input autoFocus required value={form.customerName} onChange={e => update('customerName', e.target.value)} placeholder="e.g. Olivia Martin" />
           </label>
+
+          <div className="form-row">
+            <label>
+              Email Address
+              <input type="email" required value={form.customerEmail} onChange={e => update('customerEmail', e.target.value)} placeholder="olivia@example.com" />
+            </label>
+            <label>
+              Phone Number
+              <input type="tel" value={form.customerPhone} onChange={e => update('customerPhone', e.target.value)} placeholder="+1-555-0199" />
+            </label>
+          </div>
+
+          <div className="form-row">
+            <label>
+              Selected Service
+              <select value={form.serviceId} onChange={chooseService}>
+                {services.map(s => (
+                  <option value={s._id} key={s._id}>{s.name} · ${s.price}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Stylist / Artisan
+              <select value={form.staffId} onChange={chooseStaff}>
+                <option value="any">Any Available Stylist</option>
+                {staff.map(st => (
+                  <option value={st._id} key={st._id}>{st.name} ({(st.specialties || []).join(', ')})</option>
+                ))}
+              </select>
+            </label>
+          </div>
+
           <label>
-            Phone Number
-            <input type="tel" value={form.customerPhone} onChange={e => update('customerPhone', e.target.value)} placeholder="+1-555-0199" />
+            Date & Time Slot
+            <input required type="datetime-local" value={form.appointmentDate} onChange={e => update('appointmentDate', e.target.value)} />
           </label>
-        </div>
 
-        <div className="form-row">
           <label>
-            Selected Service
-            <select value={form.serviceId} onChange={chooseService}>
-              {services.map(s => (
-                <option value={s._id} key={s._id}>{s.name} · ${s.price}</option>
-              ))}
-            </select>
+            Client Notes / Preferences (Optional)
+            <input value={form.notes} onChange={e => update('notes', e.target.value)} placeholder="e.g. Sensitive scalp, styling reference..." />
           </label>
-          <label>
-            Stylist / Artisan
-            <select value={form.staffId} onChange={chooseStaff}>
-              <option value="any">Any Available Stylist</option>
-              {staff.map(st => (
-                <option value={st._id} key={st._id}>{st.name} ({(st.specialties || []).join(', ')})</option>
-              ))}
-            </select>
-          </label>
-        </div>
 
-        <label>
-          Date & Time Slot
-          <input required type="datetime-local" value={form.appointmentDate} onChange={e => update('appointmentDate', e.target.value)} />
-        </label>
-
-        <label>
-          Client Notes / Preferences (Optional)
-          <input value={form.notes} onChange={e => update('notes', e.target.value)} placeholder="e.g. Sensitive scalp, styling reference..." />
-        </label>
-
-        <div style={{ background: '#f8f7f4', padding: '12px 14px', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', marginTop: '14px', fontSize: '13px' }}>
-          <span>Total Fee:</span>
-          <b>${form.totalPrice}</b>
+          <div className="modal-fee-summary">
+            <span>Total Fee:</span>
+            <b>${form.totalPrice}</b>
+          </div>
         </div>
 
         <div className="modal-actions">
           <button type="button" className="secondary-button" onClick={onClose}>Cancel</button>
-          <button className="primary-button" disabled={saving}>
+          <button type="submit" className="primary-button" disabled={saving}>
             {saving ? 'Synchronizing...' : 'Confirm Appointment'}
           </button>
         </div>
       </form>
-    </div>
+    </ModalDialog>
   );
 }
 
 function AddServiceModal({ onClose, onServiceAdded }) {
+  const headingId = useId();
   const [name, setName] = useState('');
   const [category, setCategory] = useState('Hair');
   const [durationMinutes, setDurationMinutes] = useState(45);
@@ -2028,54 +2101,56 @@ function AddServiceModal({ onClose, onServiceAdded }) {
   };
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <form className="modal" onSubmit={handleSubmit}>
+    <ModalDialog onClose={onClose} labelledBy={headingId} maxWidth="560px">
+      <form className="modal-form" onSubmit={handleSubmit}>
         <div className="modal-heading">
           <div>
             <p className="eyebrow">Catalog Management</p>
-            <h2>Add New Treatment</h2>
+            <h1 id={headingId}>Add New Treatment</h1>
           </div>
-          <button type="button" className="close-button" onClick={onClose}><X size={18} /></button>
+          <button type="button" className="close-button" aria-label="Close dialog" onClick={onClose}><X size={18} /></button>
         </div>
 
-        <label>
-          Service / Treatment Name
-          <input required placeholder="e.g. Keratin Smoothing Treatment" value={name} onChange={e => setName(e.target.value)} />
-        </label>
-
-        <div className="form-row">
+        <div className="modal-body">
           <label>
-            Category
-            <select value={category} onChange={e => setCategory(e.target.value)}>
-              <option value="Hair">Hair</option>
-              <option value="Skincare">Skincare</option>
-              <option value="Nails">Nails</option>
-              <option value="Bridal">Bridal</option>
-              <option value="Massage">Massage</option>
-              <option value="Other">Other</option>
-            </select>
+            Service / Treatment Name
+            <input autoFocus required placeholder="e.g. Keratin Smoothing Treatment" value={name} onChange={e => setName(e.target.value)} />
           </label>
+
+          <div className="form-row">
+            <label>
+              Category
+              <select value={category} onChange={e => setCategory(e.target.value)}>
+                <option value="Hair">Hair</option>
+                <option value="Skincare">Skincare</option>
+                <option value="Nails">Nails</option>
+                <option value="Bridal">Bridal</option>
+                <option value="Massage">Massage</option>
+                <option value="Other">Other</option>
+              </select>
+            </label>
+            <label>
+              Duration (Minutes)
+              <input type="number" required min="15" step="15" value={durationMinutes} onChange={e => setDurationMinutes(e.target.value)} />
+            </label>
+          </div>
+
+          <div className="form-row">
+            <label>
+              Price ($ USD)
+              <input type="number" required min="5" value={price} onChange={e => setPrice(e.target.value)} />
+            </label>
+            <label>
+              Photo Image URL (Optional)
+              <input placeholder="https://images.unsplash.com/..." value={imageUrl} onChange={e => setImageUrl(e.target.value)} />
+            </label>
+          </div>
+
           <label>
-            Duration (Minutes)
-            <input type="number" required min="15" step="15" value={durationMinutes} onChange={e => setDurationMinutes(e.target.value)} />
+            Description & Care Details
+            <input placeholder="Brief explanation of the treatment benefits..." value={description} onChange={e => setDescription(e.target.value)} />
           </label>
         </div>
-
-        <div className="form-row">
-          <label>
-            Price ($ USD)
-            <input type="number" required min="5" value={price} onChange={e => setPrice(e.target.value)} />
-          </label>
-          <label>
-            Photo Image URL (Optional)
-            <input placeholder="https://images.unsplash.com/..." value={imageUrl} onChange={e => setImageUrl(e.target.value)} />
-          </label>
-        </div>
-
-        <label>
-          Description & Care Details
-          <input placeholder="Brief explanation of the treatment benefits..." value={description} onChange={e => setDescription(e.target.value)} />
-        </label>
 
         <div className="modal-actions">
           <button type="button" className="secondary-button" onClick={onClose}>Cancel</button>
@@ -2084,11 +2159,12 @@ function AddServiceModal({ onClose, onServiceAdded }) {
           </button>
         </div>
       </form>
-    </div>
+    </ModalDialog>
   );
 }
 
 function AddStaffModal({ onClose, onStaffAdded }) {
+  const headingId = useId();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -2130,52 +2206,54 @@ function AddStaffModal({ onClose, onStaffAdded }) {
   };
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <form className="modal" onSubmit={handleSubmit}>
+    <ModalDialog onClose={onClose} labelledBy={headingId} maxWidth="560px">
+      <form className="modal-form" onSubmit={handleSubmit}>
         <div className="modal-heading">
           <div>
             <p className="eyebrow">Team Management</p>
-            <h2>Add Stylist / Specialist</h2>
+            <h1 id={headingId}>Add Stylist / Specialist</h1>
           </div>
-          <button type="button" className="close-button" onClick={onClose}><X size={18} /></button>
+          <button type="button" className="close-button" aria-label="Close dialog" onClick={onClose}><X size={18} /></button>
         </div>
 
-        <label>
-          Artisan Full Name
-          <input required placeholder="e.g. Julien Morel" value={name} onChange={e => setName(e.target.value)} />
-        </label>
-
-        <div className="form-row">
+        <div className="modal-body">
           <label>
-            Email Address
-            <input type="email" required placeholder="julien@salon.com" value={email} onChange={e => setEmail(e.target.value)} />
+            Artisan Full Name
+            <input autoFocus required placeholder="e.g. Julien Morel" value={name} onChange={e => setName(e.target.value)} />
           </label>
+
+          <div className="form-row">
+            <label>
+              Email Address
+              <input type="email" required placeholder="julien@salon.com" value={email} onChange={e => setEmail(e.target.value)} />
+            </label>
+            <label>
+              Phone Number
+              <input type="tel" placeholder="+1-555-0182" value={phone} onChange={e => setPhone(e.target.value)} />
+            </label>
+          </div>
+
           <label>
-            Phone Number
-            <input type="tel" placeholder="+1-555-0182" value={phone} onChange={e => setPhone(e.target.value)} />
+            Specialties (comma-separated)
+            <input placeholder="Haircut, Balayage, Bridal" value={specialties} onChange={e => setSpecialties(e.target.value)} />
+          </label>
+
+          <div className="form-row">
+            <label>
+              Shift Start
+              <input type="time" value={startHour} onChange={e => setStartHour(e.target.value)} />
+            </label>
+            <label>
+              Shift End
+              <input type="time" value={endHour} onChange={e => setEndHour(e.target.value)} />
+            </label>
+          </div>
+
+          <label>
+            Scheduled Meal Break (e.g. 13:00 - 14:00)
+            <input value={breakTime} onChange={e => setBreakTime(e.target.value)} />
           </label>
         </div>
-
-        <label>
-          Specialties (comma-separated)
-          <input placeholder="Haircut, Balayage, Bridal" value={specialties} onChange={e => setSpecialties(e.target.value)} />
-        </label>
-
-        <div className="form-row">
-          <label>
-            Shift Start
-            <input type="time" value={startHour} onChange={e => setStartHour(e.target.value)} />
-          </label>
-          <label>
-            Shift End
-            <input type="time" value={endHour} onChange={e => setEndHour(e.target.value)} />
-          </label>
-        </div>
-
-        <label>
-          Scheduled Meal Break (e.g. 13:00 - 14:00)
-          <input value={breakTime} onChange={e => setBreakTime(e.target.value)} />
-        </label>
 
         <div className="modal-actions">
           <button type="button" className="secondary-button" onClick={onClose}>Cancel</button>
@@ -2184,7 +2262,7 @@ function AddStaffModal({ onClose, onStaffAdded }) {
           </button>
         </div>
       </form>
-    </div>
+    </ModalDialog>
   );
 }
 
@@ -2240,6 +2318,7 @@ function NotificationDrawer({ isOpen, onClose, logs, onRefresh }) {
 
 // SCENARIO 04: Professional, Clean Authentication Card & Modal
 function AuthCard({ initialTab = 'login', onClose, onAuthSuccess, isModal = false }) {
+  const headingId = useId();
   const [tab, setTab] = useState(initialTab);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -2342,10 +2421,10 @@ function AuthCard({ initialTab = 'login', onClose, onAuthSuccess, isModal = fals
             <span style={{ fontSize: '11px', color: '#8c869b' }}>Personal Care & Wellness</span>
           </div>
           {isModal && (
-            <button type="button" className="close-button" onClick={onClose}><X size={18} /></button>
+            <button type="button" className="close-button" aria-label="Close dialog" onClick={onClose}><X size={18} /></button>
           )}
         </div>
-        <h2 style={{ fontFamily: 'Playfair Display, Georgia, serif', fontSize: isModal ? '24px' : '28px', margin: '0 0 8px', color: '#1a1926', fontWeight: 600 }}>
+        <h2 id={headingId} style={{ fontFamily: 'Playfair Display, Georgia, serif', fontSize: isModal ? '24px' : '28px', margin: '0 0 8px', color: '#1a1926', fontWeight: 600 }}>
           {tab === 'register' ? 'Create an Account' : 'Sign In to GlowSync'}
         </h2>
         <p style={{ color: '#6d6878', fontSize: '13px', margin: 0, lineHeight: 1.5, maxWidth: '420px', marginLeft: 'auto', marginRight: 'auto' }}>
@@ -2577,11 +2656,11 @@ function AuthCard({ initialTab = 'login', onClose, onAuthSuccess, isModal = fals
 
   if (isModal) {
     return (
-      <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-        <div className="modal" style={{ maxWidth: '480px', padding: '28px' }}>
+      <ModalDialog onClose={onClose} labelledBy={headingId} maxWidth="480px">
+        <div className="modal-body" style={{ padding: '24px' }}>
           {formElement}
         </div>
-      </div>
+      </ModalDialog>
     );
   }
 
